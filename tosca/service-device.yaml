@@ -1,0 +1,18 @@
+tosca_definitions_version: tosca_simple_yaml_1_0
+
+topology_template:
+  node_templates:
+    edge_host:
+      type: tosca.nodes.Compute
+      properties:
+        public_address: { get_input: manager_ip }
+      interfaces:
+        Standard:
+          create: scripts/deploy_edge.sh
+          start: scripts/start_edge.sh
+          stop: scripts/start_edge.sh
+          delete: scripts/deploy_edge.sh
+
+  inputs:
+    manager_ip:
+      type: string

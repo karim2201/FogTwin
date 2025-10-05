@@ -1,0 +1,55 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "sh", "-c", "timeout 5 mosquitto_sub -h localhost -t test || exit 0"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  twin:
+    build: ./twin
+    ports:
+      - "8000:8000"
+    environment:
+      - MQTT_BRIDGE_URL=http://bridge:5001/publish
+    restart: unless-stopped
+    depends_on:
+      - bridge
+
+  bridge:
+    build: ./bridge
+    command: uvicorn mqtt_bridge:app --host 0.0.0.0 --port 5001
+    ports:
+      - "5001:5001"
+    environment:
+      - MQTT_BROKER=mosquitto
+      - TWIN_URL=http://twin:8000
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+
+  edge_agent:
+    build: ./edge-agent
+    ports:
+      - "8001:8001"
+    environment:
+      - DEVICE_ID=device-001
+      - MQTT_BROKER=mosquitto
+      - PUBLISH_ENABLED=true
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+
+  simulator:
+    build: ./simulator
+    command: python sensor_sim.py --broker mosquitto --device-id device-001 --interval 10
+    restart: unless-stopped
+    depends_on:
+      - mosquitto

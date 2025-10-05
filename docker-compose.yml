@@ -1,0 +1,71 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    ports:
+      - "1883:1883"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "test", "-C", "1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  twin:
+    build: ./twin
+    ports:
+      - "8000:8000"
+    environment:
+      - MQTT_BRIDGE_URL=http://bridge:5001/publish
+    depends_on:
+      bridge:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  bridge:
+    build: ./bridge
+    command: uvicorn mqtt_bridge:app --host 0.0.0.0 --port 5001
+    ports:
+      - "5001:5001"
+    environment:
+      - MQTT_BROKER=mosquitto
+      - TWIN_URL=http://twin:8000
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  edge_agent:
+    build: ./edge-agent
+    ports:
+      - "8001:8001"
+    environment:
+      - DEVICE_ID=device-001
+      - MQTT_BROKER=mosquitto
+      - PUBLISH_ENABLED=true
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  simulator:
+    build: ./simulator
+    command: python sensor_sim.py --broker mosquitto --device-id device-001 --interval 2
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+
+volumes:
+  mosquitto_data:
